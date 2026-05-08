@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kalender Hijriyah Pro + Jam</title>
+    <style>
+        :root {
+            --bg: #050505;
+            --card: #121212;
+            --accent: #4caf50;
+            --text-dim: #777;
+        }
+
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: white; display: flex; justify-content: center; margin: 0; padding: 10px; overflow: hidden; }
+        .phone { width: 100%; max-width: 340px; background: #000; border-radius: 30px; padding: 12px; border: 2px solid #222; position: relative; }
+
+        /* Container Utama Bulan & Jam */
+        .moon-container {
+            position: relative;
+            width: 200px; height: 200px; /* Ukuran bulan saya sesuaikan agar proporsional */
+            margin: 0 auto 15px;
+        }
+
+        .moon-wrapper {
+            position: absolute; top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: #000;
+            border-radius: 50%;
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.2), inset 0 0 10px rgba(255, 255, 255, 0.1);
+        }
+
+        #moon-img { width: 100%; height: 100%; object-fit: cover; filter: brightness(1.1) contrast(1.1); }
+        
+        #moon-shadow {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.92); border-radius: 50%;
+            transition: transform 0.6s ease-in-out;
+            box-shadow: -5px 0 10px rgba(0,0,0,0.5); 
+        }
+
+        /* Styling Jam Analog */
+        .clock-face { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+        
+        .hand { position: absolute; bottom: 50%; left: 50%; transform-origin: bottom; border-radius: 10px; }
+        .hour-hand { width: 4px; height: 25%; background: #fff; margin-left: -2px; }
+        .min-hand { width: 3px; height: 35%; background: #ddd; margin-left: -1.5px; }
+        .sec-hand { width: 1.5px; height: 40%; background: var(--accent); margin-left: -0.75px; }
+        
+        .center-dot { 
+            position: absolute; top: 50%; left: 50%; width: 8px; height: 8px; 
+            background: var(--accent); border-radius: 50%; transform: translate(-50%, -50%); 
+        }
+
+        /* Penanda Jam (Titik) */
+        .marker { position: absolute; width: 100%; height: 100%; top: 0; left: 0; }
+        .dot { position: absolute; width: 3px; height: 3px; background: rgba(255,255,255,0.6); left: 50%; top: 8px; transform: translateX(-50%); }
+
+        /* Sisanya (Kalender) */
+        .btn-today { position: absolute; top: 20px; right: 20px; background: rgba(76, 175, 80, 0.15); color: var(--accent); border: 1px solid var(--accent); padding: 4px 10px; border-radius: 20px; font-size: 0.65rem; font-weight: bold; cursor: pointer; z-index: 20; }
+        .cal-area { background: var(--card); border-radius: 20px; padding: 6px; }
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+        .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+        .day-name { font-size: 0.55rem; color: var(--text-dim); text-align: center; padding-bottom: 5px; font-weight: bold; }
+        .cell { text-align: center; padding: 5px 0; border-radius: 8px; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 38px; }
+        .cell .h-num { font-size: 0.95rem; font-weight: bold; }
+        .cell .m-num { font-size: 0.45rem; color: var(--text-dim); }
+        .cell.active { background: var(--accent); color: #000; }
+        .cell.today { border: 1px solid var(--accent); }
+        .footer { margin-top: 10px; text-align: center; }
+        .h-big { font-size: 1.1rem; color: var(--accent); font-weight: bold; }
+        .m-small { color: var(--text-dim); font-size: 0.7rem; }
+        .nav-btn { background: none; border: none; color: white; font-size: 1.5rem; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div class="phone">
+    <button class="btn-today" onclick="goToToday()">HARI INI</button>
+    
+    <div class="moon-container">
+        <div class="moon-wrapper">
+            <img src="moon.png" id="moon-img">
+            <div id="moon-shadow"></div>
+        </div>
+        <div class="clock-face">
+            <div id="markers"></div>
+            <div class="hand hour-hand" id="hour-h"></div>
+            <div class="hand min-hand" id="min-h"></div>
+            <div class="hand sec-hand" id="sec-h"></div>
+            <div class="center-dot"></div>
+        </div>
+    </div>
+    
+    <div class="cal-area">
+        <div class="header">
+            <button class="nav-btn" onclick="changeHijriMonth(-1)">&#8249;</button>
+            <div id="m-title"></div>
+            <button class="nav-btn" onclick="changeHijriMonth(1)">&#8250;</button>
+        </div>
+        <div class="grid" id="grid"></div>
+    </div>
+
+    <div class="footer" id="foot"></div>
+</div>
+
+<script>
+    // --- KONFIGURASI ---
+    const namaBulanHijriyah = ["Muharram", "Safar", "Rabi'ul Awal", "Rabi'ul Akhir", "Jumadil Awal", "Jumadil Akhir", "Rajab", "Sya'ban", "Ramadhan", "Syawal", "Dzulqa'dah", "Dzulhijjah"];
+    let currentBaseDate = new Date(); 
+    let selectedDate = new Date(); 
+
+    // 1. Logika Jam Analog
+    function initClock() {
+        const markerBox = document.getElementById('markers');
+        for (let i = 0; i < 12; i++) {
+            let m = document.createElement('div');
+            m.className = 'marker';
+            m.style.transform = `rotate(${i * 30}deg)`;
+            m.innerHTML = '<div class="dot"></div>';
+            markerBox.appendChild(m);
+        }
+    }
+
+    function updateTime() {
+        const now = new Date();
+        const hr = now.getHours();
+        const min = now.getMinutes();
+        const sec = now.getSeconds();
+
+        document.getElementById('hour-h').style.transform = `rotate(${hr * 30 + min / 2}deg)`;
+        document.getElementById('min-h').style.transform = `rotate(${min * 6}deg)`;
+        document.getElementById('sec-h').style.transform = `rotate(${sec * 6}deg)`;
+    }
+
+    // 2. Logika Kalender
+    function getHijriInfo(date) {
+        const d = new Date(date);
+        const parts = new Intl.DateTimeFormat('id-u-ca-islamic-umalqura-nu-latn', {
+            day: 'numeric', month: 'numeric', year: 'numeric'
+        }).formatToParts(d);
+        let res = {};
+        parts.forEach(p => res[p.type] = p.value);
+        return {
+            day: parseInt(res.day),
+            month: parseInt(res.month),
+            year: parseInt(res.year),
+            monthName: namaBulanHijriyah[parseInt(res.month) - 1]
+        };
+    }
+
+    function render() {
+        const grid = document.getElementById('grid');
+        grid.innerHTML = '';
+        let info = getHijriInfo(currentBaseDate);
+        
+        let startSearch = new Date(currentBaseDate);
+        startSearch.setDate(startSearch.getDate() - 35);
+        let firstDateOfHijri;
+        for(let i = 0; i < 70; i++) {
+            let testDate = new Date(startSearch);
+            testDate.setDate(testDate.getDate() + i);
+            let testInfo = getHijriInfo(testDate);
+            if(testInfo.day === 1 && testInfo.month === info.month) {
+                firstDateOfHijri = testDate;
+                break;
+            }
+        }
+
+        document.getElementById('m-title').innerHTML = `<b style="color:var(--accent); font-size:0.85rem;">${info.monthName.toUpperCase()} ${info.year} H</b>`;
+
+        ['AH','SN','SL','RB','KM','JM','SB'].forEach(h => {
+            grid.innerHTML += `<div class="day-name">${h}</div>`;
+        });
+
+        const startDay = firstDateOfHijri.getDay();
+        for (let i = 0; i < startDay; i++) grid.innerHTML += `<div></div>`;
+
+        let runningDate = new Date(firstDateOfHijri);
+        for (let d = 1; d <= 30; d++) {
+            let hInfo = getHijriInfo(runningDate);
+            if (hInfo.month !== info.month) break;
+
+            const isSel = runningDate.toDateString() === selectedDate.toDateString();
+            const isToday = runningDate.toDateString() === new Date().toDateString();
+
+            const cell = document.createElement('div');
+            cell.className = `cell ${isSel ? 'active' : ''} ${isToday ? 'today' : ''}`;
+            cell.innerHTML = `<span class="h-num">${hInfo.day}</span><span class="m-num">${runningDate.getDate()}/${runningDate.getMonth()+1}</span>`;
+            
+            const targetDate = new Date(runningDate);
+            cell.onclick = () => { selectedDate = targetDate; updateMoonVisual(); render(); };
+            grid.appendChild(cell);
+            runningDate.setDate(runningDate.getDate() + 1);
+        }
+        updateMoonVisual();
+    }
+
+    function updateMoonVisual() {
+        const lp = 2551443;
+        const base = new Date(1970, 0, 7, 20, 35, 0);
+        const age = ((selectedDate.getTime() - base.getTime()) / 1000) % lp;
+        const pct = age / lp;
+        const shadow = document.getElementById('moon-shadow');
+        
+        if (pct <= 0.5) { shadow.style.transform = `translateX(${pct * 200}%)`; } 
+        else { shadow.style.transform = `translateX(${-100 + ((pct - 0.5) * 200)}%)`; }
+
+        const h = getHijriInfo(selectedDate);
+        const mFull = selectedDate.toLocaleDateString('id', {weekday:'short', day:'numeric', month:'short', year:'numeric'});
+        document.getElementById('foot').innerHTML = `<div class="h-big">${h.day} ${h.monthName} ${h.year} H</div><div class="m-small">${mFull}</div>`;
+    }
+
+    function changeHijriMonth(offset) {
+        currentBaseDate.setDate(currentBaseDate.getDate() + (offset * 30));
+        render();
+    }
+
+    function goToToday() {
+        currentBaseDate = new Date();
+        selectedDate = new Date();
+        render();
+    }
+
+    // Jalankan Semua
+    initClock();
+    setInterval(updateTime, 1000);
+    updateTime();
+    render();
+</script>
+</body>
+</html>
